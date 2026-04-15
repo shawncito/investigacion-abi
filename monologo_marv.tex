@@ -1,0 +1,297 @@
+%% monologo_marv.tex — Guia de presentacion personal
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting,es-noshorthands]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+\usepackage{url}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small Marvin Moncada — Guia de presentacion ABI}
+\lhead{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Colores
+\definecolor{bugred}{RGB}{180,30,30}
+\definecolor{fixgreen}{RGB}{20,120,60}
+\definecolor{importantblue}{RGB}{20,60,160}
+\definecolor{quotegray}{RGB}{245,245,245}
+\definecolor{accentgold}{RGB}{180,130,0}
+
+% Estilos de sección
+\titleformat{\section}{\large\bfseries\color{importantblue}}{}{0em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{black}}{}{0em}{\arabic{subsection}.\hspace{0.5em}}
+
+% Caja de cita/monólogo
+\newmdenv[
+  backgroundcolor=quotegray,
+  linecolor=gray!40,
+  linewidth=1pt,
+  leftmargin=0pt,
+  rightmargin=0pt,
+  innerleftmargin=12pt,
+  innerrightmargin=12pt,
+  innertopmargin=8pt,
+  innerbottommargin=8pt,
+  skipabove=6pt,
+  skipbelow=6pt,
+]{citabox}
+
+% Caja importante
+\newmdenv[
+  backgroundcolor=importantblue!8,
+  linecolor=importantblue,
+  linewidth=2pt,
+  leftline=true, rightline=false, topline=false, bottomline=false,
+  innerleftmargin=10pt,
+  skipabove=6pt,
+  skipbelow=6pt,
+]{importantbox}
+
+% Caja de respuesta rápida
+\newmdenv[
+  backgroundcolor=fixgreen!8,
+  linecolor=fixgreen,
+  linewidth=2pt,
+  leftline=true, rightline=false, topline=false, bottomline=false,
+  innerleftmargin=10pt,
+  skipabove=4pt,
+  skipbelow=4pt,
+]{answerbox}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Guia de Presentacion}\\[4pt]
+  {\large Interoperabilidad y ABI}\\[6pt]
+  {\normalsize Marvin Moncada \quad|\quad Compiladores e Interpretes \quad|\quad UNADECA}\\[2pt]
+  {\small \textit{Lee esto en voz alta una vez antes. No memorices --- entiende. El dia de la presentacion, mira la pantalla y habla de lo que ves.}}
+\end{center}
+
+\vspace{4pt}\hrule\vspace{12pt}
+
+% ======================================================
+\section{De que trata todo esto --- La respuesta de 30 segundos}
+% ======================================================
+
+Si el profesor te corta y dice \textit{``explicame en una frase de que va esto''}:
+
+\begin{citabox}
+\textit{``Investigamos que pasa a nivel binario cuando dos programas escritos en lenguajes distintos
+se intentan comunicar, y demostramos en codigo real que pasa cuando esa comunicacion se hace mal:
+los datos llegan corruptos, sin ningun error visible.''}
+\end{citabox}
+
+% ======================================================
+\section{Las 3 cosas mas importantes}
+% ======================================================
+
+Si el profesor dice \textit{``tienen mucho, cuales son las mas importantes y por que?''}
+
+\subsection{\color{bugred}El bug del dato corrupto \texttt{0xABAB5A12}}
+
+\begin{importantbox}
+\textbf{Por que es lo mas importante:} Es la prueba empirica de todo. No es teoria. Es un numero real, incorrecto,
+producido por codigo correcto. Eso es lo que hace peligrosa a la ABI: no avisa cuando falla.
+\end{importantbox}
+
+\begin{citabox}
+\textit{``La mas importante es el experimento del dato corrupto. Guardamos el numero 305 millones
+y C nos devolvio casi 3 mil millones. Nadie lanzo una excepcion. Nadie aviso.
+El error fue que Python y C tenian una definicion distinta de donde empieza un campo
+dentro de la estructura. Eso es un error de ABI, no de logica, no de algoritmo.
+Y ese tipo de error en produccion puede pasar meses sin detectarse.''}
+\end{citabox}
+
+\subsection{\color{bugred}La incompatibilidad Windows/Ubuntu}
+
+\begin{importantbox}
+\textbf{Por que es importante:} Porque es real y les paso a ellos. No es un ejemplo de libro.
+\end{importantbox}
+
+\begin{citabox}
+\textit{``La segunda es que vivimos la incompatibilidad de ABI entre plataformas mientras preparabamos esto.
+Desarrollamos en Windows, llegamos al Ubuntu de la presentacion, y el binario no corria.
+El codigo fuente C es exactamente el mismo. Los binarios son incompatibles.
+Windows usa una convencion de llamada distinta a Linux. Mismo procesador, distinto contrato.''}
+\end{citabox}
+
+\subsection{\color{fixgreen}La interoperabilidad real funcionando}
+
+\begin{importantbox}
+\textbf{Por que es importante:} Demuestra el lado positivo. Cuando el contrato ABI se respeta,
+dos lenguajes se comunican perfectamente sin saber nada el uno del otro.
+\end{importantbox}
+
+\begin{citabox}
+\textit{``Y la tercera es el pipeline completo funcionando. Python construye datos, C los procesa,
+Python lee los resultados. Dos lenguajes distintos intercambiando informacion real.
+No es una API bonita, es un contrato de bytes, offsets y registros.''}
+\end{citabox}
+
+\newpage
+
+% ======================================================
+\section{Seccion por seccion --- Monologo completo}
+% ======================================================
+
+\subsection{La teoria (celdas 1--12)}
+
+\begin{citabox}
+\textit{``Dos conceptos clave que son faciles de confundir: API y ABI.
+La API es el contrato de codigo fuente, la firma de una funcion.
+La ABI es el contrato binario, como esos parametros viajan fisicamente en los registros del CPU.
+Una API te dice que hacer. La ABI define como queda eso en el binario.
+Y si dos lenguajes no coinciden en la ABI, los datos llegan mal aunque las firmas sean identicas.''}
+\end{citabox}
+
+\subsection{Compilacion en vivo (celda 19)}
+
+\begin{citabox}
+\textit{``Compilamos el modulo C ahora mismo. No es un binario prearmado.
+En Windows produce un .dll, en Linux produce un .so.
+Ambos hacen lo mismo, pero son incompatibles entre si. Eso ya es ABI en accion.''}
+\end{citabox}
+
+\subsection{Tamanos y offsets reales (celda 20)}
+
+\begin{citabox}
+\textit{``Estos numeros los reporta GCC directamente con sizeof y offsetof.
+EventoNormal pesa 12 bytes aunque sus campos sumen 6.
+Los 6 bytes extra son padding, relleno que GCC inserta para que el CPU pueda leer
+enteros de 32 bits de manera eficiente, en direcciones divisibles por 4.
+Esa decision del compilador es parte del contrato ABI.''}
+\end{citabox}
+
+\subsection{Mapa de memoria (celda 21)}
+
+\begin{citabox}
+\textit{``El 0x41 es la letra A del campo flag. Los tres 0x00 son el padding, basura de alineacion.
+El 0x78, 0x56, 0x34, 0x12 son el valor 305 millones en little-endian, los bytes al reves
+porque x86 guarda el byte menos significativo primero.
+Si alguien le dice a C que la estructura tiene otro layout, lee desde la posicion equivocada.''}
+\end{citabox}
+
+\subsection{\color{bugred}El bug --- LA CELDA MAS IMPORTANTE (celda 22)}
+
+\begin{citabox}
+\textit{``Guardamos 305 millones en un struct empaquetado. Sin padding.
+En ese struct, el campo value empieza en el byte 1.
+Despues le pasamos esos mismos bytes a C que espera un struct normal, donde value empieza en el byte 4.
+C lee desde el byte 4. Y que hay ahi? El ultimo byte de nuestro valor.
+En los bytes 5, 6 y 7 hay el campo id y bytes de relleno.
+C toma esos cuatro bytes y lee 2 mil 880 millones.
+Nadie lanzo error. El codigo de C es correcto. El de Python es correcto.
+Solo el contrato ABI estaba mal.''}
+\end{citabox}
+
+\subsection{\color{fixgreen}El fix (celda 23)}
+
+\begin{citabox}
+\textit{``El arreglo es una sola cosa: declarar el struct en Python con el mismo padding que tiene en C.
+Le decimos explicitamente que hay 3 bytes de relleno entre flag y value.
+Ahora los dos lados leen desde la misma posicion y el numero llega intacto.
+En Rust esto se escribe con el atributo \#[repr(C)]. Una linea que dice:
+no reorganices este struct, usa el layout de C.''}
+\end{citabox}
+
+\subsection{El .dll falla en Ubuntu (celda 25)}
+
+\begin{citabox}
+\textit{``El error dice invalid ELF header. ELF es el formato binario de Linux. PE es el de Windows.
+El codigo fuente C es el mismo. Los binarios no se pueden intercambiar.
+Esto nos paso a nosotros. Llegamos a este Ubuntu con el .dll y no corria.
+Recompilamos desde el mismo .c y funciono. Eso es ABI entre plataformas.''}
+\end{citabox}
+
+\subsection{Pipeline de interoperabilidad (celda 26)}
+
+\begin{citabox}
+\textit{``Python construye un lote de eventos. C los procesa, suma valores, encuentra el maximo,
+cuenta cuantos tienen flag activo. Python lee los resultados.
+Python no sabe que hace C internamente. C no sabe que lo llama Python.
+Solo hablan a traves del contrato ABI. Eso es exactamente lo que queríamos demostrar.''}
+\end{citabox}
+
+\subsection{Assembly real (celda 29) --- EL ABOVE AND BEYOND}
+
+\begin{citabox}
+\textit{``Compilamos con la opcion -S de GCC, que da el assembly directamente.
+Se puede leer en que registros del CPU caen los argumentos.
+En Ubuntu: EDI, ESI, EDX. Eso es System V, la convencion de Linux.
+En Windows: ECX, EDX, R8D. Eso es Microsoft x64.
+Mismos argumentos, mismo procesador fisico, diferente convencion.
+Por eso no se pueden mezclar binarios de Windows y Linux aunque el hardware sea igual.
+Y nota que EDI es el primer argumento, exactamente lo que simulamos en la celda 9.''}
+\end{citabox}
+
+\subsection{Binding Rust (celda 30)}
+
+\begin{citabox}
+\textit{``El struct con \#[repr(C)] es el equivalente de nuestro layout explicito en Python.
+El bloque extern `C' es el equivalente de los nombres planos que vimos con nm.
+El bloque unsafe marca el punto donde el compilador ya no puede verificar la correccion.
+La frontera ABI es literalmente el limite de lo que Rust puede garantizar.''}
+\end{citabox}
+
+\newpage
+
+% ======================================================
+\section{Respuestas rapidas a preguntas del profesor}
+% ======================================================
+
+\textbf{``Que es ABI en una oracion?''}
+\begin{answerbox}
+\textit{``Es el contrato de como un programa compilado se ve en binario: donde van los argumentos,
+como estan organizados los datos en memoria, como se llaman los simbolos.''}
+\end{answerbox}
+
+\textbf{``En que se diferencia de una API?''}
+\begin{answerbox}
+\textit{``La API es el contrato de codigo fuente. La ABI es el contrato binario.
+Puedes cambiar la implementacion sin romper la API.
+Si cambias el layout de un struct, rompes la ABI aunque la API sea identica.''}
+\end{answerbox}
+
+\textbf{``Por que eligieron C y Rust?''}
+\begin{answerbox}
+\textit{``C tiene 50 anos de ecosistema estable. Rust tiene seguridad de memoria en compile-time.
+La estrategia real en la industria es mantener el nucleo legado en C y migrar modulos a Rust.
+Para que eso funcione, necesitas ABI compatible entre los dos.''}
+\end{answerbox}
+
+\textbf{``Que hace \#[repr(C)] en Rust?''}
+\begin{answerbox}
+\textit{``Le dice al compilador que no reorganice los campos para optimizar.
+Por defecto Rust puede reordenar campos. Con \#[repr(C)], usa el mismo orden que GCC.
+Eso garantiza que ambos lados lean desde el mismo offset.''}
+\end{answerbox}
+
+\textbf{``Funciona en produccion o es solo academico?''}
+\begin{answerbox}
+\textit{``Es directamente aplicable. PostgreSQL tiene extensiones en C. Firefox tiene modulos en Rust
+conectados al nucleo C++. Python usa ABI C para todos sus modulos de extension.
+Si cambias la version de Python, tienes que recompilar tus modulos .so exactamente por esto.''}
+\end{answerbox}
+
+\textbf{``Cual fue la parte mas dificil?''}
+\begin{answerbox}
+\textit{``Encontrar el bug real. Sabiamos que el padding causaria un error, pero no sabiamos
+que numero ibamos a ver. Cuando aparecio 0xABAB5A12, tuvimos que entender de donde venia
+cada byte. Eso nos confirmo que realmente entendíamos el mecanismo, no solo la teoria.''}
+\end{answerbox}
+
+\vspace{12pt}
+\begin{center}
+\small\textit{Tiempo de demo completa: 12--15 minutos $\cdot$ Corre las celdas en orden de arriba a abajo}
+\end{center}
+
+\end{document}

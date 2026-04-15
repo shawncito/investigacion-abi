@@ -54,3 +54,23 @@ Thumbs.db
 *.tmp
 *.temp
 *.log
+
+# LaTeX auxiliares (se regeneran al compilar)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.toc
+*.synctex.gz
+
+# Binarios compilados de la demo (se recompilan por plataforma)
+demo_real/*.dll
+demo_real/*.s
+demo_real/conv_demo.c
+
+# Scripts de construcción del notebook (uso interno, no para presentación)
+demo_real/agregar_celdas.py
+demo_real/patch_notebook.py
+demo_real/add_interop.py

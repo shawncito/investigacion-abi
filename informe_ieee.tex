@@ -1,0 +1,552 @@
+%% informe_ieee.tex
+%% Documento de investigación en formato IEEE Conference
+%% Tema: Interoperabilidad entre Lenguajes de Programación a través de la ABI
+%%
+%% Compilar con:
+%%   pdflatex informe_ieee.tex
+%%   bibtex   informe_ieee
+%%   pdflatex informe_ieee.tex
+%%   pdflatex informe_ieee.tex
+
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting,es-noshorthands]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{url}
+
+% ── Configuración de listings ──────────────────────────────────────────
+\definecolor{codegray}{rgb}{0.95,0.95,0.95}
+\definecolor{codecomment}{rgb}{0.4,0.4,0.4}
+\definecolor{codekeyword}{rgb}{0.0,0.3,0.7}
+\definecolor{codestring}{rgb}{0.5,0.0,0.0}
+
+\lstdefinestyle{cstyle}{
+  backgroundcolor=\color{codegray},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  tabsize=4,
+}
+
+\lstdefinestyle{ruststyle}{
+  backgroundcolor=\color{codegray},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  morekeywords={fn,let,mut,pub,use,struct,impl,unsafe,extern,repr},
+  tabsize=4,
+}
+
+% ── Título y autores ──────────────────────────────────────────────────
+\title{Interoperabilidad entre Lenguajes de Programación a través\\
+       de la Interfaz Binaria de Aplicación (ABI):\\
+       Análisis, Riesgos y Demostración Práctica}
+
+\author{
+  \IEEEauthorblockN{Marvin Moncada y Reyshawn Lawrence}
+  \IEEEauthorblockA{
+    Escuela de Ingeniería\\
+    Compiladores e Interpretes\\
+    UNADECA
+  }
+}
+
+\begin{document}
+
+\maketitle
+
+% ── Abstract ──────────────────────────────────────────────────────────
+\begin{abstract}
+La Interfaz Binaria de Aplicación (ABI, \textit{Application Binary Interface})
+constituye el contrato técnico que gobierna la interacción entre módulos de
+software a nivel binario. A diferencia de la API, que opera a nivel de código
+fuente, la ABI define convenciones de llamada, representación de datos,
+alineación de memoria y mangling de símbolos. Este trabajo presenta un análisis
+teórico y una demostración práctica de los mecanismos de la ABI, con énfasis en
+la interoperabilidad entre C y Rust. Se implementa un módulo C compilado en
+tiempo real desde un entorno Jupyter, que permite observar los efectos del
+padding de estructuras, la corrupción de datos por incompatibilidad de layout,
+y la diferencia entre convenciones de llamada en plataformas Windows (Microsoft
+x64) y Linux (System V x86-64). Los resultados confirman que el dominio de la
+ABI es una habilidad de diseño de sistemas crítica para la construcción de
+software híbrido estable.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Application Binary Interface, interoperabilidad, convenciones de llamada,
+System V ABI, Microsoft x64 ABI, FFI, C, Rust, padding de estructuras,
+name mangling, compatibilidad binaria
+\end{IEEEkeywords}
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Introducción}
+% ══════════════════════════════════════════════════════════════════════
+
+En el desarrollo de software moderno, la integración de componentes escritos en
+distintos lenguajes de programación es una práctica común en sistemas de alto
+rendimiento, bases de datos, motores de inferencia y plataformas embebidas. Esta
+integración no se logra únicamente a través de abstracciones de alto nivel como
+las APIs, sino que depende de un contrato binario subyacente: la ABI.
+
+La ABI establece el conjunto de reglas que gobiernan cómo los programas compilados
+se comunican a nivel de instrucciones de máquina. Según Microsoft~\cite{microsoft_abi},
+la ABI comprende convenciones de llamada, manejo de excepciones y mangling de
+símbolos. La comprensión de estas reglas es indispensable para construir
+sistemas híbridos confiables.
+
+Este trabajo tiene como objetivos:
+\begin{enumerate}
+  \item Definir los componentes fundamentales de la ABI y su relación con la
+        interoperabilidad entre lenguajes.
+  \item Analizar las diferencias entre las convenciones ABI de Windows y Linux.
+  \item Demostrar experimentalmente los efectos del incumplimiento del contrato
+        ABI en la integridad de datos.
+  \item Presentar el modelo de interoperabilidad C/Rust como caso de estudio.
+\end{enumerate}
+
+La hipótesis central es que los errores de ABI no generan excepciones visibles,
+sino corrupción silenciosa de datos, lo que los convierte en una de las categorías
+de defectos más difíciles de diagnosticar en sistemas híbridos.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Marco Teórico}
+% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Definición de ABI}
+
+La ABI constituye la interfaz que los entornos de ejecución y sistemas operativos
+utilizan para expresar detalles binarios de bajo nivel~\cite{microsoft_abi}.
+A diferencia de la API, que actúa a nivel de código fuente como ``un conjunto de
+reglas y protocolos que aplicaciones de software siguen para
+comunicarse''~\cite{cachefly_abi}, la ABI dicta cómo esos mecanismos se
+representan en código máquina.
+
+Formalmente, la ABI establece convenciones sobre~\cite{sciencedirect_abi}:
+\begin{itemize}
+  \item Representación y alineación de datos.
+  \item Uso de registros del procesador.
+  \item Protocolos de llamada a función (\textit{calling conventions}).
+  \item Especificaciones de mangling de nombres de símbolos.
+\end{itemize}
+
+\subsection{ABI vs API}
+
+La distinción entre ABI y API es conceptualmente fundamental pero frecuentemente
+confundida. La Tabla~\ref{tab:abi_api} resume las diferencias principales.
+
+\begin{table}[h]
+\caption{Comparación entre API y ABI}
+\label{tab:abi_api}
+\centering
+\begin{tabular}{p{2cm} p{2.5cm} p{2.5cm}}
+\toprule
+\textbf{Criterio} & \textbf{API} & \textbf{ABI} \\
+\midrule
+Nivel de operación & Código fuente & Código binario \\
+Ruptura implica & Recompilación & Corrupción en runtime \\
+Controla & Firmas de función & Layout y registros \\
+Portabilidad & Alta & Depende de plataforma \\
+Detección de error & Compile-time & Runtime silencioso \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cuando la ABI cambia en una biblioteca compartida, todos los componentes
+dependientes deben recompilarse, independientemente de que el código fuente
+no haya variado~\cite{cachefly_abi}. Esta característica hace que el versionado
+de ABI sea una disciplina de ingeniería crítica.
+
+\subsection{Convenciones de Llamada}
+
+Las convenciones de llamada (\textit{calling conventions}) especifican cómo se
+transfieren argumentos y valores de retorno entre el invocador y la función
+invocada. Existen dos convenciones principales en arquitecturas x86-64:
+
+\subsubsection{System V x86-64 ABI (Linux / macOS)}
+Los primeros seis argumentos enteros se pasan en los registros
+\texttt{RDI}, \texttt{RSI}, \texttt{RDX}, \texttt{RCX}, \texttt{R8} y
+\texttt{R9}. Los argumentos adicionales se transfieren por la pila. Los
+argumentos de punto flotante utilizan los registros \texttt{XMM0}--\texttt{XMM7}.
+
+\subsubsection{Microsoft x64 ABI (Windows)}
+Los primeros cuatro argumentos enteros se pasan en
+\texttt{RCX}, \texttt{RDX}, \texttt{R8} y \texttt{R9}. Los de punto flotante
+van en \texttt{XMM0}--\texttt{XMM3}. Esta diferencia implica que el mismo código
+C compilado en Linux y en Windows produce binarios incompatibles, aunque el
+código fuente sea idéntico.
+
+\subsection{Padding y Alineación de Estructuras}
+
+El compilador inserta bytes de relleno (\textit{padding}) entre los campos de
+una estructura para alinear cada campo a su tamaño natural. Este comportamiento
+es parte del contrato ABI y garantiza acceso eficiente a los datos por parte
+del procesador~\cite{sciencedirect_abi}.
+
+El Listado~\ref{lst:struct_c} ilustra una estructura con y sin padding.
+
+\begin{lstlisting}[style=cstyle, language=C, caption={Padding en estructuras C}, label={lst:struct_c}]
+/* Con padding automatico del compilador */
+typedef struct {
+    char    flag;     /* offset 0, size 1 */
+    /* 3 bytes de padding */
+    int32_t value;    /* offset 4, size 4 */
+    char    id;       /* offset 8, size 1 */
+    /* 3 bytes de padding */
+} EventoNormal;       /* sizeof = 12 */
+
+/* Empaquetado sin padding */
+#pragma pack(push, 1)
+typedef struct {
+    char    flag;     /* offset 0, size 1 */
+    int32_t value;    /* offset 1, size 4 */
+    char    id;       /* offset 5, size 1 */
+} EventoEmpaquetado;  /* sizeof = 6  */
+#pragma pack(pop)
+\end{lstlisting}
+
+\subsection{Name Mangling y \texttt{extern "C"}}
+
+Los compiladores de C++ generan nombres de símbolos modificados
+(\textit{mangled}) que codifican el espacio de nombres, la clase y la firma de
+la función. Este mecanismo permite la sobrecarga de funciones pero rompe la
+compatibilidad con enlazadores de C. La directiva \texttt{extern "C"} suprime
+el mangling, exportando nombres planos compatibles con cualquier lenguaje que
+respete el ABI de C~\cite{microsoft_abi}.
+
+Por ejemplo, una función \texttt{procesar(int, float)} en C++ podría exportarse
+como \texttt{\_Z8procesarif}, mientras que con \texttt{extern "C"} se exporta
+como \texttt{procesar}. Esta distinción es directamente observable mediante la
+herramienta \texttt{nm} sobre el binario compilado.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Interoperabilidad C/Rust}
+% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Motivación}
+
+La combinación C/Rust representa una estrategia de modernización incremental:
+C aporta un ecosistema maduro con ABI estable, mientras que Rust provee
+seguridad de memoria garantizada en tiempo de compilación sin sacrificar
+rendimiento. Esta sinergia es aplicable en controladores de dispositivo,
+motores de base de datos y sistemas de criptografía.
+
+\subsection{El Atributo \texttt{\#[repr(C)]}}
+
+Por defecto, Rust puede reordenar o reempaquetar los campos de una estructura
+para optimizar el uso de memoria. Este comportamiento es incompatible con la
+ABI de C. El atributo \texttt{\#[repr(C)]} instruye al compilador de Rust a
+respetar el mismo layout que produciría un compilador C, habilitando el cruce
+seguro de la frontera ABI.
+
+El Listado~\ref{lst:rust_repr} muestra el binding Rust equivalente a la
+estructura C del Listado~\ref{lst:struct_c}.
+
+\begin{lstlisting}[style=ruststyle, language=C, caption={Binding Rust con \#[repr(C)]}, label={lst:rust_repr}]
+#[repr(C)]
+pub struct EventoNormal {
+    pub flag:  u8,
+    _pad:      [u8; 3],  // padding explicito
+    pub value: i32,
+    pub id:    u8,
+    _pad2:     [u8; 3],
+}
+
+extern "C" {
+    fn procesar_lote(
+        eventos:   *const EventoNormal,
+        cantidad:  i32,
+        resultado: *mut ResultadoProcesamiento,
+    );
+}
+\end{lstlisting}
+
+\subsection{Tabla Comparativa: Python ctypes vs Rust FFI}
+
+Ambas tecnologías implementan la misma frontera ABI con características
+distintas, como se observa en la Tabla~\ref{tab:ffi_comparison}.
+
+\begin{table}[h]
+\caption{Comparación de mecanismos FFI}
+\label{tab:ffi_comparison}
+\centering
+\begin{tabular}{p{2cm} p{2.5cm} p{2.5cm}}
+\toprule
+\textbf{Aspecto} & \textbf{Python ctypes} & \textbf{Rust FFI} \\
+\midrule
+Layout garantizado & \texttt{\_fields\_} explícito & \texttt{\#[repr(C)]} \\
+Nombres estables & Automático en C & \texttt{extern "C" \{\}} \\
+Zona insegura & Siempre implícita & \texttt{unsafe \{\}} explícito \\
+Verificación de tipos & Runtime & Compile-time \\
+Overhead & Alto (GIL, boxing) & Cero (\textit{zero-cost FFI}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{ABI en Otros Ecosistemas}
+
+El principio de ABI como contrato binario trasciende la pareja C/Rust. En el
+ecosistema de contratos inteligentes sobre Ethereum, la ABI cumple el mismo
+rol: es ``el estándar para interactuar con contratos, tanto desde fuera de la
+blockchain como para interacción entre
+contratos''~\cite{cyfrin_abi}. Esta universalidad del concepto ilustra que la
+ABI es una abstracción fundamental de ingeniería de sistemas, no exclusiva de
+la programación de sistemas de bajo nivel.
+
+En el ecosistema .NET, C representa el único lenguaje con ABI estable y
+portátil a todas las plataformas soportadas. C++ carece de ABI consistente
+entre MSVC, clang y GCC, razón por la cual la recomendación oficial es
+exportar funciones mediante \texttt{extern "C"}~\cite{microsoft_abi}.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Metodología y Demostración Experimental}
+% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Entorno de Experimentación}
+
+La demostración fue implementada en un Jupyter Notebook con Python~3.14 y
+GCC~13.1 (MinGW-W64 en Windows; GNU Compiler Collection en Ubuntu~22.04).
+El módulo C fue compilado en tiempo real durante la ejecución del notebook,
+lo que permite verificar de manera directa que los resultados no provienen de
+un binario precompilado.
+
+\subsection{Experimento 1: Verificación de Padding}
+
+Se definieron dos variantes de la misma estructura en C: \texttt{EventoNormal}
+con alineación automática y \texttt{EventoEmpaquetado} con
+\texttt{\#pragma pack(push, 1)}. Las funciones \texttt{sizeof()} y
+\texttt{offsetof()} del runtime de C reportaron los valores de la
+Tabla~\ref{tab:padding_results}.
+
+\begin{table}[h]
+\caption{Resultados de padding reportados por GCC 13.1}
+\label{tab:padding_results}
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Estructura} & \textbf{sizeof} & \textbf{offset(value)} & \textbf{Padding} \\
+\midrule
+\texttt{EventoNormal}      & 12 bytes & 4 & 6 bytes \\
+\texttt{EventoEmpaquetado} & 6 bytes  & 1 & 0 bytes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Experimento 2: Corrupción de Datos por Incompatibilidad de ABI}
+
+Se llenó un \texttt{EventoEmpaquetado} con el valor \texttt{0x12345678} en el
+campo \texttt{value}. Los bytes fueron transferidos a un buffer de 12 bytes
+(tamaño de \texttt{EventoNormal}) relleno con el centinela \texttt{0xAB}.
+La función C \texttt{leer\_value\_asumiendo\_normal()}, que lee \texttt{value}
+desde el offset 4 (esperando un \texttt{EventoNormal}), devolvió el valor de
+la Figura~\ref{fig:corruption}.
+
+En representación little-endian, \texttt{0x12345678} se almacena como los
+bytes \texttt{78 56 34 12} en los offsets 1 a 4 del struct empaquetado. Al
+leer desde el offset 4, C obtiene: byte \texttt{0x12} (último byte de
+\texttt{value}), byte \texttt{0x5A} (campo \texttt{id} = \texttt{'Z'}), y los
+dos bytes centinela \texttt{0xAB}. El entero resultante en little-endian
+es \texttt{0xABAB5A12}.
+
+\begin{figure}[h]
+\centering
+\begin{verbatim}
+Valor guardado:  0x12345678  (305,419,896)
+Valor leido:     0xABAB5A12  (2,880,133,650)
+
+Datos corruptos: SI
+\end{verbatim}
+\caption{Resultado del experimento de corrupción por ABI}
+\label{fig:corruption}
+\end{figure}
+
+Este resultado confirma que la incompatibilidad de ABI no genera una
+excepción en tiempo de ejecución, sino un valor numéricamente incorrecto que
+puede propagarse silenciosamente a través del sistema.
+
+\subsection{Experimento 3: Pipeline de Interoperabilidad}
+
+Se implementó un pipeline completo de dos lenguajes: Python construye un lote
+de cinco eventos con campos \texttt{flag}, \texttt{value} e \texttt{id}; el
+módulo C ejecuta la función \texttt{procesar\_lote()}, que calcula la suma,
+el máximo y el conteo de eventos activos; Python lee la estructura de
+resultados. El Listado~\ref{lst:pipeline} muestra el resultado obtenido.
+
+\begin{lstlisting}[style=cstyle, language=Python,
+  caption={Resultado del pipeline Python-C-Python},
+  label={lst:pipeline}]
+# Lote: [(A,100), (A,250), (I,75), (A,400), (I,30)]
+total_eventos:   5
+suma_valores:    855
+valor_maximo:    400
+eventos_activos: 3     # flag == 'A'
+\end{lstlisting}
+
+\subsection{Experimento 4: Incompatibilidad Cross-Platform}
+
+El módulo \texttt{structs.dll} compilado en Windows (formato PE) fue incluido
+en el repositorio del proyecto. Al ejecutar el notebook en Ubuntu 22.04, la
+instrucción \texttt{ctypes.CDLL("structs.dll")} produjo el error:
+
+\begin{verbatim}
+OSError: demo_real/structs.dll:
+  invalid ELF header
+\end{verbatim}
+
+La recompilación desde el mismo archivo fuente \texttt{structs.c} generó
+\texttt{structs.so} (formato ELF), que cargó y ejecutó correctamente. Este
+experimento demuestra en tiempo real el efecto de la incompatibilidad de ABI
+entre plataformas sobre el mismo código fuente.
+
+\subsection{Experimento 5: Calling Convention en Assembly}
+
+Se compiló una función mínima \texttt{procesar(int, int, int, int)} con
+\texttt{gcc -S -O1} en Ubuntu para inspeccionar la convención de llamada
+generada. El assembly reveló el uso de los registros \texttt{EDI}, \texttt{ESI},
+\texttt{EDX} y \texttt{ECX} para los cuatro argumentos, confirmando la
+convención System V x86-64. En la misma compilación sobre Windows (MinGW),
+se observaron \texttt{ECX}, \texttt{EDX}, \texttt{R8D} y \texttt{R9D},
+correspondientes a la convención Microsoft x64.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Análisis y Discusión}
+% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Implicaciones del Padding}
+
+Los seis bytes de padding en \texttt{EventoNormal} representan un incremento
+del 100\% en el tamaño de la estructura respecto a \texttt{EventoEmpaquetado}.
+En sistemas de alta frecuencia de mensajes, esta diferencia tiene impacto
+medible en el uso de caché del procesador. Sin embargo, la eliminación del
+padding mediante estructuras empaquetadas introduce el riesgo de lecturas
+no alineadas, que en ciertas arquitecturas generan excepciones de hardware o
+penalizaciones de rendimiento severas.
+
+\subsection{Naturaleza Silenciosa de los Errores de ABI}
+
+El experimento 2 ilustra una propiedad fundamental de los errores de ABI:
+no generan señales de error explícitas. A diferencia de un
+\texttt{NullPointerException} o un error de segmentación, la corrupción de
+datos por incompatibilidad de layout produce valores numérica\-mente
+incorrectos que satisfacen todas las verificaciones de tipos. Esta
+característica justifica el requerimiento de pruebas de integración binaria
+como parte del proceso de CI/CD en proyectos con fronteras ABI.
+
+\subsection{Estrategias de Compatibilidad}
+
+La literatura identifica el versionado semántico como herramienta principal
+para comunicar cambios de compatibilidad~\cite{cachefly_abi}. En el contexto
+específico de ABI, las prácticas recomendadas incluyen:
+
+\begin{itemize}
+  \item Mantener la frontera ABI mínima y estable.
+  \item Usar tipos canónicos explícitos (\texttt{int32\_t}, \texttt{uint8\_t}).
+  \item Documentar el contrato de propiedad de memoria (\textit{ownership}).
+  \item Agregar nuevos campos al final de estructuras, nunca en el medio.
+  \item Versionar explícitamente la ABI pública de bibliotecas compartidas.
+\end{itemize}
+
+\subsection{Diferencias de Plataforma}
+
+La divergencia entre las convenciones System V y Microsoft x64 constituye
+una barrera técnica a la portabilidad binaria. Proyectos que requieren
+compatibilidad entre Windows y Linux no pueden simplemente copiar binarios:
+deben recompilarse desde el código fuente en cada plataforma. Esta restricción
+fue observada directamente durante el desarrollo del presente trabajo, donde
+el \texttt{structs.dll} generado en Windows resultó inoperable en Ubuntu
+hasta ser recompilado como \texttt{structs.so}.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Errores Comunes de Interpretación}
+% ══════════════════════════════════════════════════════════════════════
+
+\subsection{Mito 1: ``Si compila, está correcto''}
+La compilación exitosa no garantiza la corrección de la frontera ABI. Los
+compiladores de C y C++ no emiten advertencias sobre mismatches de layout
+entre módulos compilados por separado. La verificación debe realizarse mediante
+pruebas de integración que ejecuten el sistema completo.
+
+\subsection{Mito 2: \texttt{extern\,\textquotedbl{}C\textquotedbl} resuelve todo}
+La directiva \texttt{extern "C"} garantiza la estabilidad del nombre del
+símbolo y la convención de llamada, pero no verifica la corrección del
+layout de datos ni la validez de los punteros transferidos entre lenguajes.
+
+\subsection{Mito 3: Modificar campos no afecta a clientes existentes}
+Cualquier modificación al layout de una estructura que cruza la frontera ABI
+—incluyendo la adición de campos en posiciones intermedias— constituye un
+cambio de ABI que invalida todos los binarios compilados contra la versión
+anterior.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Conclusiones}
+% ══════════════════════════════════════════════════════════════════════
+
+Este trabajo demostró que la comprensión de la ABI es una competencia técnica
+esencial para el diseño de sistemas híbridos confiables. Los experimentos
+realizados confirmaron experimentalmente que:
+
+\begin{enumerate}
+  \item El padding de estructuras es determinístico y verificable directamente
+        con \texttt{sizeof()} y \texttt{offsetof()}, y su incumplimiento produce
+        corrupción silenciosa de datos.
+
+  \item La incompatibilidad de calling conventions entre plataformas
+        (System V vs Microsoft x64) hace que el mismo código fuente C produzca
+        binarios mutuamente incompatibles, incluso para funciones con firmas
+        idénticas.
+
+  \item La interoperabilidad entre lenguajes es técnicamente viable cuando
+        ambos lados respetan el mismo contrato ABI, implementado en C a través
+        de \texttt{extern "C"} y en Rust a través de \texttt{\#[repr(C)]} y
+        \texttt{unsafe extern "C"}.
+
+  \item Los errores de ABI no generan excepciones observables en tiempo de
+        ejecución, lo que los clasifica entre los defectos de mayor costo de
+        diagnóstico en sistemas distribuidos.
+\end{enumerate}
+
+La experiencia práctica de migrar el trabajo de Windows a Ubuntu durante la
+preparación de esta investigación constituyó en sí misma una demostración
+directa de los principios estudiados: el mismo código fuente requirió
+recompilación para funcionar en una plataforma distinta, validando
+experimentalmente la incompatibilidad binaria entre ABIs de plataformas.
+
+La línea de investigación futura incluye el análisis del versionado de ABI en
+bibliotecas compartidas, la comparación de ABIs en sistemas embebidos (EABI),
+y el estudio de la ABI estable de Python (\texttt{Py\_LIMITED\_API}) como
+modelo de compatibilidad a largo plazo.
+
+% ══════════════════════════════════════════════════════════════════════
+\section*{Agradecimientos}
+% ══════════════════════════════════════════════════════════════════════
+
+Los autores agradecen al cuerpo docente del curso por proveer el marco
+metodológico que guió esta investigación.
+
+% ══════════════════════════════════════════════════════════════════════
+% BIBLIOGRAFÍA
+% ══════════════════════════════════════════════════════════════════════
+\bibliographystyle{IEEEtran}
+\bibliography{referencias}
+
+\end{document}

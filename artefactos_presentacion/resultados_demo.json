@@ -1,0 +1,13 @@
+{
+  "bug_fix": {
+    "esperado": 305419896,
+    "corrupto": 2880133650,
+    "correcto": 305419896
+  },
+  "pipeline": {
+    "total": 5,
+    "suma": 855,
+    "maximo": 400,
+    "activos": 3
+  }
+}

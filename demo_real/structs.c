@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <stddef.h>
 
 /* ------------------------------------------------------------------ */
 /*  Estructura SIN empaquetar (con padding automatico del compilador)  */

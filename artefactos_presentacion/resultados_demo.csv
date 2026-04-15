@@ -1,0 +1,4 @@
+escenario,valor
+Valor esperado,305419896
+Valor leído con bug ABI,2880133650
+Valor leído con fix ABI,305419896
